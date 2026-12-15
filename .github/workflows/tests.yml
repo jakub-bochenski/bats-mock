@@ -23,7 +23,7 @@ jobs:
         with:
           msystem: MSYS
           path-type: inherit
-          install: parallel
+          install: parallel unzip
       - name: Configure Bats
         run: echo "$(cygpath -aw "$GITHUB_WORKSPACE/.bats-core/bin")" >> "$GITHUB_PATH"
       - name: Probe native argument parsing
