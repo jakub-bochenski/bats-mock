@@ -197,9 +197,10 @@ function install() {
 
 ## Windows
 
-Windows requires Bash from Git for Windows or MSYS2, and a Scoop-compatible shim executable supplied through `BATS_MOCK_SHIM`.
+Windows requires Git for Windows Bash, and a Scoop-compatible shim executable supplied through `BATS_MOCK_SHIM`.
 The Windows workflow installs kiennq/scoop-better-shimexe v3.2.2 with a pinned checksum.
-Bash callers use a copied script; native callers use a companion `.exe` and `.shim` targeting Bash.
+Bash callers use a copied script; native callers use a companion `.exe` and `.shim` targeting Git for Windows’ native Bash wrapper.
+The wrapper starts Bash with fresh startup information, avoiding inherited MSYS process data when a Bash caller invokes an explicit `.exe` name.
 `unstub` removes both forms and their configuration.
 Names ending in `.exe` use the native entry point even when called from Bash.
 

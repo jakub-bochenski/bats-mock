@@ -25,7 +25,11 @@ jobs:
           path-type: inherit
           install: parallel unzip
       - name: Configure Bats
-        run: echo "$(cygpath -aw "$GITHUB_WORKSPACE/.bats-core/bin")" >> "$GITHUB_PATH"
+        run: |
+          echo "$(cygpath -aw "$GITHUB_WORKSPACE/.bats-core/bin")" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/git-bash-test-tools"
+          cp /usr/bin/parallel "$RUNNER_TEMP/git-bash-test-tools/parallel"
+          echo "$(cygpath -am "$RUNNER_TEMP/git-bash-test-tools")" >> "$GITHUB_PATH"
       - name: Probe native argument parsing
         run: |
           export BATS_MOCK_BASH="$(cygpath -aw /usr/bin/bash.exe)"
@@ -54,3 +58,6 @@ jobs:
         run: |
           export BATS_MOCK_BASH="$(cygpath -am /usr/bin/bash.exe)"
           python.exe tests/fixtures/exe-name-probe.py
+      - name: Complete Git Bash suite
+        shell: bash
+        run: bats --print-output-on-failure tests

@@ -16,7 +16,14 @@ _bats_mock_windows_install() {
     echo 'BATS_MOCK_SHIM must name a Scoop-compatible shim executable' >&2
     return 1
   fi
-  bash_path=$("$BATS_MOCK_REAL_cygpath" -am "$BASH") || return
+  # Convert the root before appending bin: MSYS maps /bin to /usr/bin.
+  # The native Git wrapper starts Bash without inherited MSYS startup data.
+  bash_path=$("$BATS_MOCK_REAL_cygpath" -am /) || return
+  bash_path="${bash_path%/}/bin/bash.exe"
+  if [ ! -f "$bash_path" ]; then
+    echo 'Native stubs require Git for Windows Bash and its bin/bash.exe wrapper' >&2
+    return 1
+  fi
   script_path=$("$BATS_MOCK_REAL_cygpath" -am "$script") || return
   "$BATS_MOCK_REAL_mkdir" -p "${BATS_MOCK_BINDIR}/.scripts" || return
   "$BATS_MOCK_REAL_cp" -f "$source" "$script" || return
