@@ -1,0 +1,34 @@
+name: Windows tests
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bats-core/bats-core
+          ref: v1.12.0
+          path: .bats-core
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          path-type: inherit
+          install: parallel
+      - name: Configure Bats
+        run: echo "$(cygpath -aw "$GITHUB_WORKSPACE/.bats-core/bin")" >> "$GITHUB_PATH"
+      - name: Probe native argument parsing
+        run: |
+          export BATS_MOCK_BASH="$(cygpath -aw /usr/bin/bash.exe)"
+          python.exe tests/fixtures/native-caller.py --probe
+      - name: Test
+        run: bats tests
