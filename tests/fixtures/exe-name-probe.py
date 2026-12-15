@@ -4,6 +4,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+wrapper = str(Path(os.environ['ProgramFiles']) / 'Git' / 'bin' / 'bash.exe')
+assert Path(wrapper).is_file(), wrapper
+print('NATIVE_WRAPPER_PATH', wrapper, flush=True)
 with tempfile.TemporaryDirectory() as directory:
     script = Path(directory) / 'probe.bash'
     script.write_text('''set -x
@@ -12,7 +15,7 @@ source "$1/stub.bash"
 stub "$2" 'llamas : echo preserved'
 printf 'BEFORE CALL\\n'
 if [[ $3 == wrapper ]]; then
-  wrapper=$(cygpath -am /bin/bash.exe)
+  wrapper=$4
   target=$(cygpath -am "$BATS_MOCK_BINDIR/.scripts/$2")
   printf 'path = "%s"\nargs = "%s"\n' "$wrapper" "$target" > "$BATS_MOCK_BINDIR/${2%.[eE][xX][eE]}.shim"
 fi
@@ -22,7 +25,7 @@ unstub "$2"
 printf 'AFTER UNSTUB\\n'
 ''')
     for name, mode in [('native.EXE', 'direct'), ('native.EXE', 'wrapper'), ('CMD.EXE', 'wrapper')]:
-        process = subprocess.Popen([os.environ['BATS_MOCK_BASH'], str(script), os.getcwd(), name, mode], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        process = subprocess.Popen([os.environ['BATS_MOCK_BASH'], str(script), os.getcwd(), name, mode, wrapper], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         try:
             output, _ = process.communicate(timeout=15)
             print('EXE_NAME', name, mode, 'status', process.returncode, flush=True)

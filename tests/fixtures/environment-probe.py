@@ -35,5 +35,5 @@ for arg; do printf '%s\\0' "$arg"; done
     receiver.write_text('for arg; do printf "%s\\0" "$arg"; done\n', encoding='utf-8')
     for name, args in cases.items():
         payload = b''.join(arg.encode() + b'\0' for arg in args)
-        result = subprocess.run([os.environ['BATS_MOCK_WRAPPER'], str(receiver), *args], capture_output=True)
+        result = subprocess.run([str(Path(os.environ['ProgramFiles']) / 'Git' / 'bin' / 'bash.exe'), str(receiver), *args], capture_output=True)
         print('GIT_WRAPPER', name, 'PASS' if result.returncode == 0 and result.stdout == payload else 'FAIL', 'status', result.returncode, flush=True)

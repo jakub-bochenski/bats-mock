@@ -47,7 +47,6 @@ jobs:
         shell: bash
         run: |
           export BATS_MOCK_BASH="$(cygpath -am /usr/bin/bash.exe)"
-          export BATS_MOCK_WRAPPER="$(cygpath -am /bin/bash.exe)"
           python.exe tests/fixtures/environment-probe.py
       - name: Diagnose explicit EXE names
         shell: bash
