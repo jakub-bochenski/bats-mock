@@ -30,5 +30,12 @@ jobs:
         run: |
           export BATS_MOCK_BASH="$(cygpath -aw /usr/bin/bash.exe)"
           python.exe tests/fixtures/native-caller.py --probe
+      - name: Install the pinned Scoop shim
+        run: |
+          curl --fail --location --silent --show-error https://github.com/kiennq/scoop-better-shimexe/releases/download/v3.2.2/shimexe-x86_64.zip --output "$RUNNER_TEMP/shim.zip"
+          echo '27ee2cffa9d6f5f72f39a4f60d23b6ac3390db843a3b2eefb52d64daa80a8440'"  $RUNNER_TEMP/shim.zip" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/bats-mock-shim"
+          unzip -o "$RUNNER_TEMP/shim.zip" -d "$RUNNER_TEMP/bats-mock-shim"
+          echo "BATS_MOCK_SHIM=$(cygpath -am "$RUNNER_TEMP/bats-mock-shim/shim.exe")" >> "$GITHUB_ENV"
       - name: Test
-        run: bats tests
+        run: bats --print-output-on-failure tests
