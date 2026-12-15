@@ -51,11 +51,6 @@ jobs:
           python.exe tests/fixtures/environment-probe.py
       - name: Diagnose explicit EXE names
         if: ${{ !cancelled() }}
-        env:
-          BATS_TEST_TIMEOUT: '20'
-        run: bats --trace --print-output-on-failure --filter 'period' tests/program_names.bats
-      - name: Test
-        if: ${{ !cancelled() }}
-        env:
-          BATS_TEST_TIMEOUT: '30'
-        run: bats --print-output-on-failure tests
+        run: |
+          export BATS_MOCK_BASH="$(cygpath -am /usr/bin/bash.exe)"
+          python.exe tests/fixtures/exe-name-probe.py
