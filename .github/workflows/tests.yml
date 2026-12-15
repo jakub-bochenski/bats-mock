@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: bats-core/bats-core
-          ref: v1.12.0
+          ref: 5b61d8f22b46abf001e218cdd63f2938c356fa93 # Bats uses atomic slot files without flock/shlock.
           path: .bats-core
       - uses: msys2/setup-msys2@v2
         with:
