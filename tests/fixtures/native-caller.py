@@ -6,7 +6,7 @@ import sys
 
 CASES = {
     "empty": [],
-    "exact": [r"C:\work\repo", 'a"b', "", "two words"],
+    "exact": [r"C:\work\repo", "plain", "", "two words"],
     "mixed": ["", "plain", "two words", "", r"C:\work\repo", "C:\\two words\\repo\\", ""],
     "quotes": ['a"b', '"', 'a\\"b', 'two \\" words', "it's literal", 'trailing \\'],
     "special": ["*", "?", "[abc]", "{a,b}", "~", "@README.md", "/unix/path", "--path=/unix/path"],

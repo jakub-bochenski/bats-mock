@@ -195,6 +195,19 @@ function install() {
 }
 ```
 
+## Windows
+
+Windows requires Bash from Git for Windows or MSYS2, and a Scoop-compatible shim executable supplied through `BATS_MOCK_SHIM`.
+The Windows workflow installs kiennq/scoop-better-shimexe v3.2.2 with a pinned checksum.
+Bash callers use a copied script; native callers use a companion `.exe` and `.shim` targeting Bash.
+`unstub` removes both forms and their configuration.
+Names ending in `.exe` use the native entry point even when called from Bash.
+
+Native calls cross MSYS2's startup parser, which can alter literal quotes, expand wildcards, braces, tilde and leading `@file` arguments, and change quoted trailing backslashes depending on runtime settings.
+`MSYS2_ARG_CONV_EXCL` controls outgoing path conversion and does not repair incoming startup parsing.
+`MSYS=noglob` does not provide Windows argument parsing or disable response-file expansion.
+Use the plain script from Bash when these arguments must remain exact.
+
 ## Troubleshooting
 
 It can be difficult to figure out why your mock has failed. You can enable debugging setting an environment variable called after the command being stubbed (all in underscore-separeted, uppercase) with the `STUB_DEBUG` suffix. The value of the variable needs to be a device or file descriptor where to redirect the debugging output. Recommended value is `3`, which should make the output compatible with tap's expectation but you can also use `/dev/tty`.
