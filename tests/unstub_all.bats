@@ -107,7 +107,8 @@ mycommand has failed expectations" ]
 
 @test "Unstub all fails and cleans up when a planned stub executable is missing" {
   stub mycommand 'foo : :'
-  rm "$BATS_MOCK_BINDIR/mycommand"
+  # Windows verifies through the copy in .scripts.
+  rm -f "$BATS_MOCK_BINDIR/mycommand" "$BATS_MOCK_BINDIR/.scripts/mycommand"
 
   run unstub_all
 
