@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# shellcheck disable=SC2016,SC2030,SC2031 # The stub evaluates these positional parameters.
+# shellcheck disable=SC2016,SC2030,SC2031 # The stub and PowerShell evaluate their own variables.
 
 load '../stub'
 
@@ -14,36 +14,66 @@ teardown() {
   unstub --allow-missing mycommand
 }
 
+# Pass a literal Windows command line without either shell serializing its arguments.
+# Only the executable name is resolved; its argument tail reaches CreateProcess intact.
+native() {
+  BATS_MOCK_NATIVE_COMMAND=$1 \
+    MSYS2_ENV_CONV_EXCL="${MSYS2_ENV_CONV_EXCL:+$MSYS2_ENV_CONV_EXCL;}BATS_MOCK_NATIVE_COMMAND" \
+    powershell.exe -NoProfile -NonInteractive -Command '
+      $ErrorActionPreference = "Stop"
+      if ($env:BATS_MOCK_NATIVE_COMMAND -notmatch "^(?:\x22(?<program>[^\x22]+)\x22|(?<program>\S+)) *(?<tail>[\s\S]*)$") {
+        throw "Expected an executable and its optional argument tail"
+      }
+      $program = $Matches.program
+      if (-not $program.EndsWith(".exe", [StringComparison]::OrdinalIgnoreCase)) { $program += ".exe" }
+      $start = New-Object System.Diagnostics.ProcessStartInfo
+      $start.FileName = (Get-Command -Name $program -CommandType Application -ErrorAction Stop).Source
+      $start.Arguments = $Matches.tail
+      $start.UseShellExecute = $false
+      $process = [System.Diagnostics.Process]::Start($start)
+      $process.WaitForExit()
+      exit $process.ExitCode
+    '
+}
+
 @test "A native caller can invoke a stub with no arguments" {
-  stub mycommand ': for arg; do printf "%s\0" "$arg"; done'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
+  stub mycommand ': printf "argc=%s" "$#"'
+  run native 'mycommand'
   [ "$status" -eq 0 ]
-  [ "$output" == '' ]
+  [ "$output" == 'argc=0' ]
   unstub mycommand
 }
 
 @test "A native caller preserves backslashes spaces and empty arguments" {
-  stub mycommand 'for arg; do printf "%s\0" "$arg"; done'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case mixed
+  stub mycommand 'for arg; do printf "<%s>\n" "$arg"; done'
+  run native 'mycommand "" plain "two words" "" C:\work\repo "C:\two words\repo\\" ""'
   [ "$status" -eq 0 ]
-  [ "$output" == '' ]
+  [ "$output" == '<>
+<plain>
+<two words>
+<>
+<C:\work\repo>
+<C:\two words\repo\>
+<>' ]
   unstub mycommand
 }
 
 @test "Known MSYS2 limitation: a native escaped quote becomes a backslash" {
-  # The native command line a\"b means a"b under Windows argv rules.
-  # MSYS2 startup receives it as a\b instead; assert that alteration so a fix is visible.
-  stub mycommand 'for arg; do printf "%s\0" "$arg"; done'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case quotes
+  # Windows argv rules yield a"b; MSYS2 startup instead yields a\b.
+  # Asserting the alteration makes a future MSYS2 fix visible.
+  stub mycommand 'for arg; do printf "<%s>\n" "$arg"; done'
+  run native 'mycommand a\"b'
   [ "$status" -eq 0 ]
-  [ "$output" == '' ]
+  [ "$output" == '<a\b>' ]
   unstub mycommand
 }
 
 @test "Known MSYS2 limitation: native glob and response-file arguments expand or crash" {
-  # Wildcards/braces/tilde expand against the working directory, and @file reads
-  # file contents. A native trial also crashed with Windows status 0xC0000005.
+  # Wildcards/braces/tilde expand against cwd; @file reads file contents.
+  # The received arguments are unstable; a trial crashed with status 0xC0000005.
   skip "Known MSYS2 limitation: expansion depends on cwd and an earlier native trial crashed (0xC0000005)"
+  stub mycommand 'for arg; do printf "<%s>\n" "$arg"; done'
+  run native 'mycommand * {a,b} ~ @synthetic-response-file'
 }
 
 @test "Native shims are removed when a stub is verified" {
@@ -51,7 +81,7 @@ teardown() {
   [ -f "$BATS_MOCK_BINDIR/mycommand.exe" ]
   [ -f "$BATS_MOCK_BINDIR/mycommand.shim" ]
   [ ! -L "$BATS_MOCK_BINDIR/mycommand" ]
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
+  run native 'mycommand'
   [ "$status" -eq 0 ]
   unstub mycommand
   [ ! -e "$BATS_MOCK_BINDIR/mycommand.exe" ]
@@ -60,20 +90,32 @@ teardown() {
 }
 
 @test "Native callers preserve names ending in EXE" {
-  stub 'native.EXE' 'for arg; do printf "%s\0" "$arg"; done'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program native.EXE -Case mixed
+  stub 'native.EXE' 'for arg; do printf "<%s>\n" "$arg"; done'
+  run native 'native.EXE "" plain "two words" "" C:\work\repo "C:\two words\repo\\" ""'
   [ "$status" -eq 0 ]
-  [ "$output" == '' ]
+  [ "$output" == '<>
+<plain>
+<two words>
+<>
+<C:\work\repo>
+<C:\two words\repo\>
+<>' ]
   unstub native.EXE
   [ ! -e "$BATS_MOCK_BINDIR/native.EXE" ]
   [ ! -e "$BATS_MOCK_BINDIR/native.EXE.exe" ]
 }
 
 @test "Native callers find stubs with spaces and non-ASCII names" {
-  stub 'my náme' 'for arg; do printf "%s\0" "$arg"; done'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program 'my náme' -Case mixed
+  stub 'my náme' 'for arg; do printf "<%s>\n" "$arg"; done'
+  run native '"my náme" "" plain "two words" "" C:\work\repo "C:\two words\repo\\" ""'
   [ "$status" -eq 0 ]
-  [ "$output" == '' ]
+  [ "$output" == '<>
+<plain>
+<two words>
+<>
+<C:\work\repo>
+<C:\two words\repo\>
+<>' ]
   unstub 'my náme'
 }
 
@@ -81,34 +123,46 @@ teardown() {
   BATS_MOCK_TMPDIR=$BATS_TEST_TMPDIR/'space dir á'
   BATS_MOCK_BINDIR=$BATS_MOCK_TMPDIR/bin
   PATH=$BATS_MOCK_BINDIR:$PATH
-  stub mycommand 'for arg; do printf "%s\0" "$arg"; done'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case mixed
+  stub mycommand 'for arg; do printf "<%s>\n" "$arg"; done'
+  run native 'mycommand "" plain "two words" "" C:\work\repo "C:\two words\repo\\" ""'
   [ "$status" -eq 0 ]
-  [ "$output" == '' ]
+  [ "$output" == '<>
+<plain>
+<two words>
+<>
+<C:\work\repo>
+<C:\two words\repo\>
+<>' ]
   unstub mycommand
 }
 
 @test "Native callers preserve stdin stdout stderr and exit status" {
   stub mycommand "'native arg' : cat; printf 'synthetic stderr' >&2; exit 42"
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case streams
-  [ "$status" -eq 0 ]
-  [ "$output" == '' ]
+  # Synthetic binary stdin also tests that inherited stdout has no encoding/BOM conversion.
+  printf 'synthetic stdin\0\n' > "$BATS_TEST_TMPDIR/input"
+  local result=0
+  native 'mycommand "native arg"' < "$BATS_TEST_TMPDIR/input" \
+    > "$BATS_TEST_TMPDIR/output" 2> "$BATS_TEST_TMPDIR/error" || result=$?
+  [ "$result" -eq 42 ]
+  cmp "$BATS_TEST_TMPDIR/input" "$BATS_TEST_TMPDIR/output"
+  printf 'synthetic stderr' > "$BATS_TEST_TMPDIR/expected-error"
+  cmp "$BATS_TEST_TMPDIR/expected-error" "$BATS_TEST_TMPDIR/error"
   unstub mycommand
 }
 
 @test "Native calls consume incremental exact plans" {
   stub mycommand ': :'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
+  run native 'mycommand'
   [ "$status" -eq 0 ]
   stub mycommand ': :'
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
+  run native 'mycommand'
   [ "$status" -eq 0 ]
   unstub mycommand
 }
 
 @test "Native arguments satisfy the same exact plan patterns as shell arguments" {
   stub mycommand "'C:\work\repo' 'plain' '' 'two words' : :"
-  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case exact
+  run native 'mycommand C:\work\repo plain "" "two words"'
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub mycommand
