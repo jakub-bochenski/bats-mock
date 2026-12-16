@@ -40,7 +40,9 @@ load '../stub'
   run unstub_all
 
   [ "$status" -eq 1 ]
-  [ "$output" == "first has failed expectations
+  [ "$output" == "Missing call 1 for first: foo : :
+first has failed expectations
+Missing call 1 for third: baz : :
 third has failed expectations" ]
   [ ! -e "$BATS_MOCK_BINDIR/first" ]
   [ ! -e "$BATS_MOCK_BINDIR/middle" ]
@@ -59,7 +61,8 @@ third has failed expectations" ]
   run unstub_all
 
   [ "$status" -eq 1 ]
-  [ "$output" == "second has failed expectations" ]
+  [ "$output" == "Missing call 1 for second: bar : :
+second has failed expectations" ]
   [ ! -e "$BATS_MOCK_BINDIR/first" ]
   [ ! -e "$BATS_MOCK_BINDIR/second" ]
 }
@@ -72,7 +75,9 @@ third has failed expectations" ]
   run unstub_all
 
   [ "$status" -eq 1 ]
-  [ "$output" == "mycommand has failed expectations" ]
+  [ "$output" == "Unexpected call 1: mycommand bar
+Expected plan 1: foo : :
+mycommand has failed expectations" ]
   [ ! -e "$BATS_MOCK_BINDIR/mycommand" ]
 }
 
@@ -119,7 +124,8 @@ mycommand has failed expectations" ]
   run unstub_all
 
   [ "$status" -eq 1 ]
-  [ "$output" == "mycommand has failed expectations" ]
+  [ "$output" == "Missing call 1 for mycommand: foo : :
+mycommand has failed expectations" ]
   [ ! -e "$BATS_MOCK_TMPDIR/mycommand-stub-plan" ]
 }
 
