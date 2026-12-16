@@ -4,30 +4,35 @@
 # names already ending in .exe, alongside the native executable's companions.
 BATS_MOCK_REAL_cp=$(which cp)
 export BATS_MOCK_REAL_cp
-BATS_MOCK_REAL_cygpath=$(which cygpath)
+BATS_MOCK_REAL_cygpath=$(command -v cygpath || :)
 export BATS_MOCK_REAL_cygpath
 
 _bats_mock_windows_install() {
   local program="$1" source="$2"
   local base="${1%.[eE][xX][eE]}"
   local script="${BATS_MOCK_BINDIR}/.scripts/${program}"
-  local bash_path script_path
-  if [ ! -f "${BATS_MOCK_SHIM:-}" ]; then
-    echo 'BATS_MOCK_SHIM must name a Scoop-compatible shim executable' >&2
-    return 1
+  local bash_path='' script_path root
+  if [ -n "${BATS_MOCK_SHIM:-}" ]; then
+    if [ ! -f "$BATS_MOCK_SHIM" ]; then
+      echo 'BATS_MOCK_SHIM must name a Scoop-compatible shim executable' >&2
+      return 1
+    fi
+    if [ -n "$BATS_MOCK_REAL_cygpath" ]; then
+      # Convert the root before appending bin: MSYS maps /bin to /usr/bin.
+      root=$("$BATS_MOCK_REAL_cygpath" -am /) || return
+      if [ -f "${root%/}/git-bash.exe" ] && [ -f "${root%/}/bin/bash.exe" ]; then
+        bash_path="${root%/}/bin/bash.exe"
+      fi
+    fi
   fi
-  # Convert the root before appending bin: MSYS maps /bin to /usr/bin.
-  # The native Git wrapper starts Bash without inherited MSYS startup data.
-  bash_path=$("$BATS_MOCK_REAL_cygpath" -am /) || return
-  bash_path="${bash_path%/}/bin/bash.exe"
-  if [ ! -f "$bash_path" ]; then
-    echo 'Native stubs require Git for Windows Bash and its bin/bash.exe wrapper' >&2
-    return 1
-  fi
-  script_path=$("$BATS_MOCK_REAL_cygpath" -am "$script") || return
   "$BATS_MOCK_REAL_mkdir" -p "${BATS_MOCK_BINDIR}/.scripts" || return
   "$BATS_MOCK_REAL_cp" -f "$source" "$script" || return
-  # Bash callers can continue executing the script without a native boundary.
+  # Bash-only users retain the script even without native-call prerequisites.
+  if [ -z "$bash_path" ]; then
+    "$BATS_MOCK_REAL_cp" -f "$source" "${BATS_MOCK_BINDIR}/${program}"
+    return
+  fi
+  script_path=$("$BATS_MOCK_REAL_cygpath" -am "$script") || return
   case "$program" in
     *.[eE][xX][eE]) ;;
     *) "$BATS_MOCK_REAL_cp" -f "$source" "${BATS_MOCK_BINDIR}/${program}" || return ;;
@@ -38,7 +43,8 @@ _bats_mock_windows_install() {
 
 _bats_mock_windows_remove() {
   local program="$1" base="${1%.[eE][xX][eE]}"
-  "$BATS_MOCK_REAL_rm" -f "${BATS_MOCK_BINDIR}/${program}" \
-    "${BATS_MOCK_BINDIR}/${base}.exe" "${BATS_MOCK_BINDIR}/${base}.shim" \
-    "${BATS_MOCK_BINDIR}/.scripts/${program}"
+  if [ -f "${BATS_MOCK_BINDIR}/${base}.shim" ]; then
+    "$BATS_MOCK_REAL_rm" -f "${BATS_MOCK_BINDIR}/${base}.exe" "${BATS_MOCK_BINDIR}/${base}.shim"
+  fi
+  "$BATS_MOCK_REAL_rm" -f "${BATS_MOCK_BINDIR}/${program}" "${BATS_MOCK_BINDIR}/.scripts/${program}"
 }

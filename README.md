@@ -214,17 +214,27 @@ function install() {
 
 ## Windows
 
-Windows requires Git for Windows Bash, and a Scoop-compatible shim executable supplied through `BATS_MOCK_SHIM`.
-The Windows workflow installs kiennq/scoop-better-shimexe v3.2.2 with a pinned checksum.
-Bash callers use a copied script; native callers use a companion `.exe` and `.shim` targeting Git for Windows’ native Bash wrapper.
+Bash-only stubs continue to work on Windows without a native shim.
+For native callers, use Git for Windows Bash and set `BATS_MOCK_SHIM` to a Scoop-compatible executable, such as [kiennq/scoop-better-shimexe v3.2.2](https://github.com/kiennq/scoop-better-shimexe/releases/tag/v3.2.2).
+If the variable is unset or Git's native `bin/bash.exe` wrapper is unavailable, `stub` installs only the Bash script.
+A configured shim path that does not exist is an error.
+A Cygwin installation without Git's launcher and native wrapper uses the Bash-only path.
+
+With native support available, Bash callers use a copied script; native callers use a companion `.exe` and `.shim` targeting Git for Windows' native Bash wrapper.
 The wrapper starts Bash with fresh startup information, avoiding inherited MSYS process data when a Bash caller invokes an explicit `.exe` name.
 `unstub` removes both forms and their configuration.
-Names ending in `.exe` use the native entry point even when called from Bash.
+Names ending in `.exe` use the native entry point, including when called from Bash.
+For native callers, `foo` and `foo.exe` share companion files and cannot be stubbed independently at the same time.
 
-Native calls cross MSYS2's startup parser, which can alter literal quotes, expand wildcards, braces, tilde and leading `@file` arguments, and change quoted trailing backslashes depending on runtime settings.
-`MSYS2_ARG_CONV_EXCL` controls outgoing path conversion and does not repair incoming startup parsing.
-`MSYS=noglob` does not provide Windows argument parsing or disable response-file expansion.
+Native calls cross Git for Windows' Bash startup parser: an escaped quote in the Windows command line `a\"b` arrives as `a\b`, and a wildcard can expand against the caller's working directory.
+The same `a\"b` alteration was observed when starting the script through Git's wrapper and through Bash directly without Scoop; bypassing the shim did not avoid it.
+The wildcard tests exercise both an unmatched pattern in an empty directory and a match against one synthetic file.
+Leading `@file` arguments, braces and tilde can also expand; response-file handling and runtime-dependent settings are not covered by the stable argument tests.
+`MSYS2_ARG_CONV_EXCL` controls outgoing path conversion, not native incoming argument parsing.
 Use the plain script from Bash when these arguments must remain exact.
+
+Serial stubs do not need GNU parallel.
+For `bats --jobs` on plain Git Bash, GNU parallel and bats-core's [portable job slots](https://github.com/bats-core/bats-core/commit/5b61d8f22b46abf001e218cdd63f2938c356fa93) are needed; older job schedulers require `flock` or `shlock`, which Git Bash does not ship.
 
 ## Troubleshooting
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# shellcheck disable=SC2016,SC2030,SC2031 # The stub and PowerShell evaluate their own variables.
+# shellcheck disable=SC2016,SC2030,SC2031 # The stub evaluates its positional parameters.
 
 load '../stub'
 
@@ -10,34 +10,15 @@ setup() {
   esac
 }
 
-teardown() {
-  unstub --allow-missing mycommand
-}
-
-# Pass a literal Windows command line without either shell serializing its arguments.
-# Only the executable name is resolved; its argument tail reaches CreateProcess intact.
+# cmd.exe expands the command line before clearing its transport variable.
+# Native lookup and argument parsing belong to the caller, not this helper.
 native() {
-  BATS_MOCK_NATIVE_COMMAND=$1 \
-    MSYS2_ENV_CONV_EXCL="${MSYS2_ENV_CONV_EXCL:+$MSYS2_ENV_CONV_EXCL;}BATS_MOCK_NATIVE_COMMAND" \
-    powershell.exe -NoProfile -NonInteractive -Command '
-      $ErrorActionPreference = "Stop"
-      if ($env:BATS_MOCK_NATIVE_COMMAND -notmatch "^(?:\x22(?<program>[^\x22]+)\x22|(?<program>\S+)) *(?<tail>[\s\S]*)$") {
-        throw "Expected an executable and its optional argument tail"
-      }
-      $program = $Matches.program
-      if (-not $program.EndsWith(".exe", [StringComparison]::OrdinalIgnoreCase)) { $program += ".exe" }
-      $start = New-Object System.Diagnostics.ProcessStartInfo
-      $start.FileName = (Get-Command -Name $program -CommandType Application -ErrorAction Stop).Source
-      $start.Arguments = $Matches.tail
-      $start.UseShellExecute = $false
-      $process = [System.Diagnostics.Process]::Start($start)
-      $process.WaitForExit()
-      exit $process.ExitCode
-    '
+  BATS_MOCK_NATIVE_COMMAND=$1 cmd.exe //d //c \
+    'set BATS_MOCK_NATIVE_COMMAND=& %BATS_MOCK_NATIVE_COMMAND%'
 }
 
 @test "A native caller can invoke a stub with no arguments" {
-  stub mycommand ': printf "argc=%s" "$#"'
+  stub mycommand ': [[ ! -v BATS_MOCK_NATIVE_COMMAND ]] || { printf "transport variable still set: <%s>\n" "$BATS_MOCK_NATIVE_COMMAND"; exit 1; }; printf "argc=%s" "$#"'
   run native 'mycommand'
   [ "$status" -eq 0 ]
   [ "$output" == 'argc=0' ]
@@ -58,8 +39,8 @@ native() {
   unstub mycommand
 }
 
-@test "Known MSYS2 limitation: a native escaped quote becomes a backslash" {
-  # Windows argv rules yield a"b; MSYS2 startup instead yields a\b.
+@test "Known Git Bash startup limitation: a native escaped quote becomes a backslash" {
+  # Windows argv rules yield a"b; native Git Bash startup instead yields a\b.
   # Asserting the alteration makes a future MSYS2 fix visible.
   stub mycommand 'for arg; do printf "<%s>\n" "$arg"; done'
   run native 'mycommand a\"b'
@@ -68,12 +49,21 @@ native() {
   unstub mycommand
 }
 
-@test "Known MSYS2 limitation: native glob and response-file arguments expand or crash" {
-  # Wildcards/braces/tilde expand against cwd; @file reads file contents.
-  # The received arguments are unstable; a trial crashed with status 0xC0000005.
-  skip "Known MSYS2 limitation: expansion depends on cwd and an earlier native trial crashed (0xC0000005)"
+@test "Native startup expands a matching wildcard but keeps an unmatched pattern" {
+  local empty=$BATS_TEST_TMPDIR/empty
+  mkdir "$empty"
+  cd "$empty"
   stub mycommand 'for arg; do printf "<%s>\n" "$arg"; done'
-  run native 'mycommand * {a,b} ~ @synthetic-response-file'
+  run native 'mycommand *.txt'
+  [ "$status" -eq 0 ]
+  [ "$output" == '<*.txt>' ]
+  # The only file in this otherwise empty directory makes expansion deterministic.
+  printf synthetic > synthetic.txt
+  stub mycommand 'for arg; do printf "<%s>\n" "$arg"; done'
+  run native 'mycommand *.txt'
+  [ "$status" -eq 0 ]
+  [ "$output" == '<synthetic.txt>' ]
+  unstub mycommand
 }
 
 @test "Native shims are removed when a stub is verified" {
@@ -176,5 +166,21 @@ native() {
   run bash -c 'mycommand '\''a"b'\'' "" "two words"'
   [ "$status" -eq 0 ]
   [ "$output" == preserved ]
+  unstub mycommand
+}
+
+@test "PowerShell invokes a native stub by its ordinary command name" {
+  stub mycommand "'two words' 'plain' : printf powershell; exit 23"
+  run /usr/bin/timeout --kill-after=5 20 powershell.exe -NoProfile -NonInteractive -Command 'mycommand "two words" plain; exit $LASTEXITCODE'
+  [ "$status" -eq 23 ]
+  [ "$output" == powershell ]
+  unstub mycommand
+}
+
+@test "Bash callers can invoke an explicit exe" {
+  stub mycommand "'plain' 'two words' : printf explicit-exe"
+  run bash -c 'mycommand.exe plain "two words"'
+  [ "$status" -eq 0 ]
+  [ "$output" == explicit-exe ]
   unstub mycommand
 }
