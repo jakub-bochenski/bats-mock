@@ -16,7 +16,7 @@ teardown() {
 
 @test "A native caller can invoke a stub with no arguments" {
   stub mycommand ': for arg; do printf "%s\0" "$arg"; done'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand empty
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub mycommand
@@ -24,28 +24,26 @@ teardown() {
 
 @test "A native caller preserves backslashes spaces and empty arguments" {
   stub mycommand 'for arg; do printf "%s\0" "$arg"; done'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand mixed
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case mixed
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub mycommand
 }
 
-@test "A native caller preserves literal quotes and backslashes before quotes" {
-  skip "MSYS2 native startup alters literal quotes; Bash callers use the plain script"
+@test "Known MSYS2 limitation: a native escaped quote becomes a backslash" {
+  # The native command line a\"b means a"b under Windows argv rules.
+  # MSYS2 startup receives it as a\b instead; assert that alteration so a fix is visible.
   stub mycommand 'for arg; do printf "%s\0" "$arg"; done'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand quotes
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case quotes
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub mycommand
 }
 
-@test "A native caller preserves glob response-file and Unix path arguments" {
-  skip "MSYS2 native startup expands wildcard, tilde, brace and @file arguments"
-  stub mycommand 'for arg; do printf "%s\0" "$arg"; done'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand special
-  [ "$status" -eq 0 ]
-  [ "$output" == '' ]
-  unstub mycommand
+@test "Known MSYS2 limitation: native glob and response-file arguments expand or crash" {
+  # Wildcards/braces/tilde expand against the working directory, and @file reads
+  # file contents. A native trial also crashed with Windows status 0xC0000005.
+  skip "Known MSYS2 limitation: expansion depends on cwd and an earlier native trial crashed (0xC0000005)"
 }
 
 @test "Native shims are removed when a stub is verified" {
@@ -53,7 +51,7 @@ teardown() {
   [ -f "$BATS_MOCK_BINDIR/mycommand.exe" ]
   [ -f "$BATS_MOCK_BINDIR/mycommand.shim" ]
   [ ! -L "$BATS_MOCK_BINDIR/mycommand" ]
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand empty
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
   [ "$status" -eq 0 ]
   unstub mycommand
   [ ! -e "$BATS_MOCK_BINDIR/mycommand.exe" ]
@@ -63,7 +61,7 @@ teardown() {
 
 @test "Native callers preserve names ending in EXE" {
   stub 'native.EXE' 'for arg; do printf "%s\0" "$arg"; done'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" native.EXE mixed
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program native.EXE -Case mixed
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub native.EXE
@@ -73,7 +71,7 @@ teardown() {
 
 @test "Native callers find stubs with spaces and non-ASCII names" {
   stub 'my náme' 'for arg; do printf "%s\0" "$arg"; done'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" 'my náme' mixed
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program 'my náme' -Case mixed
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub 'my náme'
@@ -84,7 +82,7 @@ teardown() {
   BATS_MOCK_BINDIR=$BATS_MOCK_TMPDIR/bin
   PATH=$BATS_MOCK_BINDIR:$PATH
   stub mycommand 'for arg; do printf "%s\0" "$arg"; done'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand mixed
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case mixed
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub mycommand
@@ -92,7 +90,7 @@ teardown() {
 
 @test "Native callers preserve stdin stdout stderr and exit status" {
   stub mycommand "'native arg' : cat; printf 'synthetic stderr' >&2; exit 42"
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand streams
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case streams
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub mycommand
@@ -100,17 +98,17 @@ teardown() {
 
 @test "Native calls consume incremental exact plans" {
   stub mycommand ': :'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand empty
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
   [ "$status" -eq 0 ]
   stub mycommand ': :'
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand empty
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case empty
   [ "$status" -eq 0 ]
   unstub mycommand
 }
 
 @test "Native arguments satisfy the same exact plan patterns as shell arguments" {
   stub mycommand "'C:\work\repo' 'plain' '' 'two words' : :"
-  run python.exe "$BATS_TEST_DIRNAME/fixtures/native-caller.py" mycommand exact
+  run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$BATS_TEST_DIRNAME/fixtures/native-caller.ps1" -Program mycommand -Case exact
   [ "$status" -eq 0 ]
   [ "$output" == '' ]
   unstub mycommand
